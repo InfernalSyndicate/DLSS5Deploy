@@ -61,7 +61,7 @@ function Clean-Name([string]$n) {
 function Get-FolderGameName([string]$dir) {
     # For a folder like ...\Stalker2\Binaries\Win64 return "Stalker2" instead of "Win64"
     $p = Format-Dir $dir
-    while ((Split-Path $p -Leaf) -match '^(Win64|Win32|x64|x86|x64_retail|bin|Binaries|Retail)$') {
+    while ((Split-Path $p -Leaf) -match '^(Win64|Win32|x64|x86|x64_retail|bin|Binaries|Retail|Build|Final|System|Shipping)$') {
         $parent = Split-Path $p -Parent
         if (-not $parent) { break }
         $p = $parent
@@ -154,6 +154,8 @@ function Get-ChildGames([string]$root, [string]$source) {
     $out = @()
     foreach ($d in (Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue)) {
         if ($d.Name -match '^(\$|System Volume|Windows|Recovery|Common Files|_CommonRedist|Steamworks)') { continue }
+        # launchers and store clients are not games
+        if ($d.Name -match '^(Battle\.?net|Steam|SteamVR|Epic Games( Launcher)?|Epic Online Services|Ubisoft (Connect|Game Launcher)|Uplay|EA (app|Desktop)|Origin|GOG Galaxy|Rockstar Games( Launcher)?|Launcher|Riot Client|Bethesda\.net Launcher|Amazon Games|Xbox|DirectX)$') { continue }
         $out += [pscustomobject]@{ Name = (Clean-Name $d.Name); Dir = $d.FullName; Source = $source; AppId = '' }
     }
     return $out
@@ -259,7 +261,8 @@ function Find-GameExe([string]$dir, [string]$gameName = '') {
     $dir = Format-Dir $dir
     $leafNorm = ((Split-Path $dir -Leaf).ToLower() -replace '[^a-z0-9]', '')
     $nameNorm = ($gameName.ToLower() -replace '[^a-z0-9]', '')
-    $all = @(Get-ChildItem -LiteralPath $dir -Recurse -Depth 4 -Filter *.exe -File -ErrorAction SilentlyContinue | Where-Object { $_.Length -ge 100KB })
+    $all = @(Get-ChildItem -LiteralPath $dir -Recurse -Depth 4 -Filter *.exe -File -ErrorAction SilentlyContinue |
+              Where-Object { $_.Length -ge 100KB -and $_.Name -notlike 'dlss5-feed*' -and $_.DirectoryName -notmatch '\\host64$' })   # never our own DLSS5-Feeder helper
     # Launcher stubs: a tiny exe in the game root with the same name as a much bigger exe deeper down
     # (Hogwarts Legacy: HogwartsLegacy.exe 0.3 MB next to Phoenix\Binaries\Win64\HogwartsLegacy.exe 430 MB). The real game binary is the big one.
     $sizeByBase = @{}
@@ -388,13 +391,44 @@ function Find-LocalSteamCover([string]$appId) {
     if (-not $root) { return $null }
     $cache = Join-Path $root 'appcache\librarycache'
     if (-not (Test-Path -LiteralPath $cache)) { return $null }
+    # Portrait capsule first, then landscape art (Save-CoverThumb crops it to the tile). Newer Steam apps keep
+    # their art under a per-asset hash folder and call the portrait "library_capsule".
     $files = @()
     $d = Join-Path $cache $appId
-    if (Test-Path -LiteralPath $d) { $files += @(Get-ChildItem -LiteralPath $d -Recurse -File -Filter '*library_600x900*' -ErrorAction SilentlyContinue) }
-    $files += @(Get-ChildItem -LiteralPath $cache -File -Filter "${appId}_library_600x900*" -ErrorAction SilentlyContinue)
-    $f = $files | Select-Object -First 1
-    if ($f) { return $f.FullName }
+    if (Test-Path -LiteralPath $d) { $files += @(Get-ChildItem -LiteralPath $d -Recurse -File -ErrorAction SilentlyContinue) }
+    $files += @(Get-ChildItem -LiteralPath $cache -File -Filter "${appId}_*" -ErrorAction SilentlyContinue)   # old flat layout
+    $files = @($files | Where-Object { $_.Extension -match '^\.(jpg|jpeg|png)$' })
+    foreach ($want in 'library_600x900', 'library_capsule', 'library_header', 'header', 'library_hero') {
+        foreach ($f in $files) {
+            $stem = $f.BaseName.ToLower()
+            if ($stem.StartsWith("${appId}_")) { $stem = $stem.Substring($appId.Length + 1) }
+            if ($stem -eq $want -or ($want -ne 'header' -and $stem.StartsWith($want))) { return $f.FullName }
+        }
+    }
     return $null
+}
+
+function Get-SteamCoverUrls([string]$appId) {
+    # Where Steam serves this app's cover, best first. The store API knows the hashed paths newer apps use;
+    # the fixed URLs after it still work for older ones.
+    $urls = @()
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        $ProgressPreference = 'SilentlyContinue'
+        $json = '{"ids":[{"appid":' + [int]$appId + '}],"context":{"language":"english","country_code":"US"},"data_request":{"include_assets":true}}'
+        $r = Invoke-RestMethod -Uri ('https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json=' + [uri]::EscapeDataString($json)) -TimeoutSec 8
+        $assets = @($r.response.store_items)[0].assets
+        $fmt = [string]$assets.asset_url_format
+        foreach ($k in 'library_capsule', 'library_capsule_2x', 'header', 'main_capsule') {
+            $name = [string]$assets.$k
+            if ($fmt -and $name) { $urls += 'https://shared.cloudflare.steamstatic.com/store_item_assets/' + $fmt.Replace('${FILENAME}', $name) }
+        }
+    } catch { }
+    foreach ($h in 'https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps', 'https://cdn.cloudflare.steamstatic.com/steam/apps', 'https://cdn.akamai.steamstatic.com/steam/apps') {
+        $urls += "$h/$appId/library_600x900.jpg"
+    }
+    $urls += "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/$appId/header.jpg"
+    return $urls
 }
 
 function Get-CoverArt([string]$key, [string]$appId, [string]$name, [bool]$fetch) {
@@ -409,9 +443,7 @@ function Get-CoverArt([string]$key, [string]$appId, [string]$name, [bool]$fetch)
     if (-not $appId) { $appId = Find-SteamAppId $name }
     if ($appId) {
         $tmp = Join-Path $env:TEMP "dlss5deploy_$appId.jpg"
-        foreach ($u in @("https://cdn.cloudflare.steamstatic.com/steam/apps/$appId/library_600x900.jpg",
-                         "https://cdn.akamai.steamstatic.com/steam/apps/$appId/library_600x900.jpg",
-                         "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/$appId/library_600x900.jpg")) {
+        foreach ($u in @(Get-SteamCoverUrls $appId)) {
             if (Get-Web $u $tmp) {
                 try { Save-CoverThumb $tmp $out; return $out }
                 catch { }
@@ -437,7 +469,7 @@ function Get-SuggestedProfile($apis, $bits, [bool]$hasDlss) {
     if (-not $dx11or12 -and ($apis -contains 'd3d9')) { return "NoDLSS_DX9_${bits}bit" }
     if ($dx11or12 -or ($apis -contains 'd3d10')) { return "DX10-12_${bits}bit" }
     if ($apis -contains 'd3d9')     { return "NoDLSS_DX9_${bits}bit" }
-    if ($apis -contains 'opengl32') { return "OpenGL_${bits}bit" }
+    if ($apis -contains 'opengl32') { if ($hasDlss) { return "OpenGL_${bits}bit" } else { return "NoDLSS_OpenGL_${bits}bit" } }
     return ''
 }
 
@@ -451,7 +483,7 @@ function Get-ProfileCandidates($g) {
     if ($api -match 'DirectX 1[12]') { if ($g.dlss) { return @("DX10-12_${b}bit") } else { return @("NoDLSS_DX11-12_${b}bit", "DX10-12_${b}bit") } }
     if ($api -match 'DirectX 10') { return @("DX10-12_${b}bit") }
     if ($api -match 'DirectX 9') { return @("NoDLSS_DX9_${b}bit", "DX9_${b}bit") }
-    if ($api -match 'OpenGL') { return @("OpenGL_${b}bit") }
+    if ($api -match 'OpenGL') { if ($g.dlss) { return @("OpenGL_${b}bit") } else { return @("NoDLSS_OpenGL_${b}bit", "OpenGL_${b}bit") } }
     if ($g.profile) { return @([string]$g.profile) }
     return @()
 }

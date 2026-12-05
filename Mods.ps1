@@ -385,6 +385,25 @@ function Update-DgVoodoo([string]$localDir, [scriptblock]$onProgress) {
     }
 }
 
+function New-GlFeederProfiles {
+    # OpenGL games: the NoDLSS_DX11-12_<bits>bit profile with the game-side ReShade loaded as opengl32.dll.
+    # DLSS5-Feeder supports OpenGL itself; the 32-bit helper in host64\ keeps its own dxgi.dll (it runs on D3D12).
+    $created = @()
+    foreach ($bits in 64, 32) {
+        $name = "NoDLSS_OpenGL_${bits}bit"
+        $dir = Join-Path $Payload $name
+        if (Get-ChildItem -LiteralPath $dir -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1) { continue }
+        $base = Join-Path $Payload "NoDLSS_DX11-12_${bits}bit"
+        if (-not (Test-Path -LiteralPath (Join-Path $base 'dxgi.dll'))) { continue }
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        Copy-Item -Path (Join-Path $base '*') -Destination $dir -Recurse -Force
+        Move-Item -LiteralPath (Join-Path $dir 'dxgi.dll') -Destination (Join-Path $dir 'opengl32.dll') -Force
+        $created += $name
+    }
+    if ($created) { Write-Log "PROFILES: created $($created -join ', ') (OpenGL via DLSS5-Feeder)" }
+    return $created
+}
+
 function New-FeederProfiles($dlls) {
     $created = @()
     if (-not (Test-Path -LiteralPath $FeederSrc)) { return @() }
@@ -396,6 +415,7 @@ function New-FeederProfiles($dlls) {
         if ($n) { $created += $n }
     }
     $created += @(New-Dx9FeederProfiles)
+    $created += @(New-GlFeederProfiles)
     if ($created) { Write-Log "PROFILES: created $($created -join ', ') (DLSS5-Feeder)" }
     return $created
 }
