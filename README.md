@@ -10,6 +10,21 @@ bundled DLSS5-Feeder.
 > `nvngx_dlssnr.dll` / `nvngx_dlss.dll`, so you supply them yourself from a game you own,
 > at your own risk. Everything else (ReShade, RenoDX, the feeder, dgVoodoo2) is bundled.
 
+## Games that ship DLSS 5
+
+You need one game that ships NVIDIA's DLSS 5 files. As of December 2026 there are four on PC:
+
+| Game | Price | Notes |
+|---|---|---|
+| **War Thunder** | **Free to play** | The no-cost way to get the DLL. Added in the "Eagle's Shadow" update. |
+| **Hogwarts Legacy** | Paid | Official DLSS 5 since November 5, 2026. |
+| **Where Winds Meet** | see store | DLSS 5 since November 23, 2026. |
+| **NBA 2K27** | Paid | The first DLSS 5 game. Its early builds shipped an older DLL that newer drivers may refuse. |
+
+> **Don't own any of them? Install War Thunder — it's free.** You only need its files, not to
+> play it: let it finish downloading, then run the import step below. Do not install DLSS 5
+> Deploy *into* War Thunder or other online games (see the anti-cheat notes in `README.txt`).
+
 ## Install (three steps)
 
 1. **Whitelist in Windows Defender first.** Defender flags ReShade/DLSS injectors and can
@@ -21,8 +36,8 @@ bundled DLSS5-Feeder.
    ```powershell
    powershell -ExecutionPolicy Bypass -File Import-DLSSRuntime.ps1 -Scan
    ```
-   This searches your Steam libraries for an NVIDIA-signed `nvngx_dlssnr.dll` (a DLSS 5
-   game, e.g. Hogwarts Legacy) and `nvngx_dlss.dll`, and copies them into `payload\`.
+   This searches your Steam libraries for an NVIDIA-signed `nvngx_dlssnr.dll` (from one
+   of the games above) and `nvngx_dlss.dll`, and copies them into `payload\`.
    Point it at one game with `-From "D:\...\Hogwarts Legacy"`.
 3. **Run `Setup-DLSS5Deploy.bat`** (asks for admin). Installs to
    `C:\Program Files (x86)\DLSS 5 Deploy` and adds it to Settings → Apps.
