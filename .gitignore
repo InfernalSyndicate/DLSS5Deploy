@@ -1,0 +1,7 @@
+# NVIDIA runtimes are never committed (you import them from a game you own)
+payload/**/nvngx_*.dll
+# logs, archives, build cruft
+*.log
+*.zip
+Thumbs.db
+desktop.ini
