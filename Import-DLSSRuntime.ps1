@@ -49,7 +49,8 @@ if ($Scan -or -not $From) {
     $vdf = Join-Path $steam 'steamapps\libraryfolders.vdf'
     if (Test-Path -LiteralPath $vdf) {
         foreach ($m in [regex]::Matches((Get-Content -Raw $vdf), '"path"\s*"([^"]+)"')) {
-            $c = Join-Path ($m.Groups[1].Value -replace '\\\\','\') 'steamapps\common'
+            # string concat, not Join-Path: Join-Path throws for a library on a drive that is not connected
+            $c = ($m.Groups[1].Value -replace '\\\\','\').TrimEnd('\') + '\steamapps\common'
             if (Test-Path -LiteralPath $c) { $roots += $c }
         }
     }
