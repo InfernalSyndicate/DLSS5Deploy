@@ -1,4 +1,4 @@
-DLSS 5 Deploy 1.5.8 - Windows
+DLSS 5 Deploy 1.5.9 - Windows
 =============================
 
 This build does NOT include NVIDIA's runtime DLLs (nvngx_dlssnr.dll, nvngx_dlss.dll).

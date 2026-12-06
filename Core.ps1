@@ -1,7 +1,7 @@
 ﻿# DLSS 5 Deploy - shared logic
 # Dot-sourced by DLSS5Deploy.ps1, Uninstall-DLSS5Deploy.ps1 and the background worker.
 
-$AppVersion   = '1.5.8'
+$AppVersion   = '1.5.9'
 $AppDir       = $PSScriptRoot
 $Payload      = Join-Path $AppDir 'payload'
 $Templates    = Join-Path $AppDir 'templates'

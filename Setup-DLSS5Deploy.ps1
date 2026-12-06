@@ -17,7 +17,7 @@ if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administra
 }
 $ErrorActionPreference = 'Stop'
 try {
-    $version     = '1.5.8'
+    $version     = '1.5.9'
     $dest        = Join-Path ${env:ProgramFiles(x86)} 'DLSS 5 Deploy'
     $profileName = 'DX10-12_64bit'
     $isUpdate    = Test-Path -LiteralPath (Join-Path $dest 'DLSS5Deploy.ps1')
@@ -124,6 +124,28 @@ Suggested profiles (create the folder and drop the matching files in):
       Needs payload\_feeder\dgvoodoo\x86\D3D9.dll and x64\D3D9.dll - use Update components > Update dgVoodoo2 to download them.
 Vulkan: ReShade uses a global layer, not a dropped DLL - it can't be deployed by copying files.
 "@ | Set-Content -LiteralPath (Join-Path $dest 'payload\README.txt') -Encoding UTF8
+
+    # ---- NVIDIA's DLSS DLLs are not shipped: copy them from a game the user owns ----
+    $needNr   = -not (Test-Path -LiteralPath (Join-Path $dest 'payload\DX10-12_64bit\nvngx_dlssnr.dll'))
+    $needDlss = -not (Test-Path -LiteralPath (Join-Path $dest 'payload\_feeder\runtime\nvngx_dlss.dll'))
+    $importer = Join-Path $Here 'Import-DLSSRuntime.ps1'
+    if (($needNr -or $needDlss) -and (Test-Path -LiteralPath $importer)) {
+        Write-Host ''
+        Write-Host "Looking in your Steam libraries for NVIDIA's DLSS files (they are not included in this package)..." -ForegroundColor Cyan
+        # a child process: the importer ends with 'exit', which must not end Setup
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $importer -Scan -PayloadDir (Join-Path $dest 'payload')
+    }
+    $needNr   = -not (Test-Path -LiteralPath (Join-Path $dest 'payload\DX10-12_64bit\nvngx_dlssnr.dll'))
+    $needDlss = -not (Test-Path -LiteralPath (Join-Path $dest 'payload\_feeder\runtime\nvngx_dlss.dll'))
+    if ($needNr -or $needDlss) {
+        Write-Host ''
+        Write-Host 'NVIDIA DLSS files are still missing:' -ForegroundColor Yellow
+        if ($needNr)   { Write-Host '  nvngx_dlssnr.dll (DLSS 5) - nothing can be installed into games without it' -ForegroundColor Yellow }
+        if ($needDlss) { Write-Host '  nvngx_dlss.dll - the NoDLSS (DLSS5-Feeder) profiles will not be created without it' -ForegroundColor Yellow }
+        Write-Host 'Install a game that ships DLSS 5 (War Thunder is free), then run from this folder:' -ForegroundColor Yellow
+        Write-Host "  powershell -ExecutionPolicy Bypass -File Import-DLSSRuntime.ps1 -Scan -PayloadDir `"$dest\payload`"" -ForegroundColor Yellow
+        Write-Host '  (or -From "D:\path\to\the game" instead of -Scan)' -ForegroundColor Yellow
+    }
 
     # ---- shortcuts ----
     $ws = New-Object -ComObject WScript.Shell

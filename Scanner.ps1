@@ -113,7 +113,7 @@ function Get-SteamGames {
             $d = [regex]::Match($t, '"installdir"\s+"([^"]*)"')
             if (-not $n.Success -or -not $d.Success) { continue }
             $name = Clean-Name $n.Groups[1].Value
-            if ($name -match 'Steamworks|Proton|Steam Linux Runtime|Redistributable') { continue }
+            if ($name -match 'Steamworks|Proton|Steam Linux Runtime|Redistributable|^SteamVR|^Wallpaper Engine') { continue }
             $dir = Join-Path $lib ('common\' + $d.Groups[1].Value)
             if (Test-Path -LiteralPath $dir) {
                 $out += [pscustomobject]@{ Name = $name; Dir = $dir; Source = 'Steam'; AppId = ($f.BaseName -replace 'appmanifest_', '') }
@@ -154,6 +154,8 @@ function Get-ChildGames([string]$root, [string]$source) {
     $out = @()
     foreach ($d in (Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue)) {
         if ($d.Name -match '^(\$|System Volume|Windows|Recovery|Common Files|_CommonRedist|Steamworks)') { continue }
+        # Steam tools and compatibility layers (also met as plain folders, e.g. in a library shared with Linux)
+        if ($d.Name -match '^(Proton([ ._-]|$)|GE-Proton|SteamVR|Steam ?Linux ?Runtime|Steamworks|Steam Controller|Wallpaper Engine)') { continue }
         # launchers and store clients are not games
         if ($d.Name -match '^(Battle\.?net|Steam|SteamVR|Epic Games( Launcher)?|Epic Online Services|Ubisoft (Connect|Game Launcher)|Uplay|EA (app|Desktop)|Origin|GOG Galaxy|Rockstar Games( Launcher)?|Launcher|Riot Client|Bethesda\.net Launcher|Amazon Games|Xbox|DirectX)$') { continue }
         $out += [pscustomobject]@{ Name = (Clean-Name $d.Name); Dir = $d.FullName; Source = $source; AppId = '' }

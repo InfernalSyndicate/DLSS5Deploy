@@ -83,7 +83,7 @@ foreach ($name in $wanted.Keys) {
 }
 Write-Host ""
 if ($done -eq $wanted.Count) {
-    Write-Host "Done. Now run Setup-DLSS5Deploy.bat." -ForegroundColor Green
+    Write-Host "Done." -ForegroundColor Green
 } elseif ($done -gt 0) {
     Write-Host "Imported $done of $($wanted.Count). The missing one comes from a DLSS game; try -From on a game that has it." -ForegroundColor Yellow
 } else {
